@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>San Juan de Razos - Control de Agua</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap');
+        body { font-family: 'Outfit', sans-serif; }
+        .page-transition { animation: slideUp 0.4s ease-out; }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .receipt-card {
+            background: white;
+            border-radius: 24px;
+            border: 1px solid #e2e8f0;
+            position: relative;
+            overflow: hidden;
+            padding: 2.5rem;
+            width: 100%;
+            max-width: 450px;
+            margin: 0 auto;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        }
+        .receipt-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; height: 10px;
+            background: linear-gradient(90deg, #10b981, #3b82f6);
+        }
+        .stamp {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            border: 3px solid #10b981;
+            color: #10b981;
+            padding: 4px 12px;
+            border-radius: 8px;
+            font-weight: 900;
+            transform: rotate(15deg);
+            text-transform: uppercase;
+            font-size: 14px;
+            background: rgba(16, 185, 129, 0.05);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+
+    <nav class="bg-blue-600 text-white p-4 sticky top-0 z-50 shadow-md">
+        <div class="max-w-5xl mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-2 cursor-pointer" onclick="showPage('home')">
+                <div class="bg-white p-1 rounded-lg text-blue-600 font-bold px-2">SJR</div>
+                <span class="font-black text-xl italic uppercase tracking-tighter">AGUA</span>
+            </div>
+            <button id="btn-logout" onclick="logout()" class="hidden bg-red-500 hover:bg-red-600 px-4 py-1.5 rounded-full text-xs font-bold transition">Salir</button>
+        </div>
+    </nav>
+
+    <main class="max-w-5xl mx-auto p-4 py-8">
+
+        <!-- HOME -->
+        <div id="page-home" class="page-transition space-y-12 py-10">
+            <div class="text-center space-y-4">
+                <h1 class="text-5xl font-black text-slate-800 tracking-tight">Portal de Agua</h1>
+                <p class="text-slate-500 text-lg">Comunidad San Juan de Razos</p>
+            </div>
+            <div class="grid md:grid-cols-2 gap-8 max-w-2xl mx-auto">
+                <div onclick="showPage('login-admin')" class="bg-white p-10 rounded-3xl shadow-sm border hover:shadow-xl transition cursor-pointer text-center group">
+                    <div class="text-5xl mb-4 group-hover:scale-110 transition">🛡️</div>
+                    <h2 class="text-2xl font-bold">Administrador</h2>
+                </div>
+                <div onclick="showPage('login-resident')" class="bg-white p-10 rounded-3xl shadow-sm border hover:shadow-xl transition cursor-pointer text-center group">
+                    <div class="text-5xl mb-4 group-hover:scale-110 transition">🏠</div>
+                    <h2 class="text-2xl font-bold">Residentes</h2>
+                </div>
+            </div>
+        </div>
+
+        <!-- LOGIN ADMIN -->
+        <div id="page-login-admin" class="page-transition hidden max-w-md mx-auto">
+            <div class="bg-white p-8 rounded-3xl shadow-xl border">
+                <h2 class="text-2xl font-bold mb-6 text-center">Acceso Maestro</h2>
+                <input type="password" id="admin-pass-input" class="w-full bg-slate-50 border p-4 rounded-2xl mb-4 outline-none focus:ring-2 ring-blue-500" placeholder="Contraseña">
+                <button onclick="loginAdmin()" class="w-full bg-blue-600 text-white py-4 rounded-2xl font-bold">Entrar</button>
+            </div>
+        </div>
+
+        <!-- LOGIN RESIDENTE -->
+        <div id="page-login-resident" class="page-transition hidden max-w-md mx-auto">
+            <div class="bg-white p-8 rounded-3xl shadow-xl border">
+                <h2 class="text-2xl font-bold mb-6 text-center">Acceso Residente</h2>
+                <input type="text" id="login-house" class="w-full border p-4 rounded-2xl mb-4 outline-none" placeholder="No. de Casa">
+                <input type="password" id="login-pass" class="w-full border p-4 rounded-2xl mb-4 outline-none" placeholder="Contraseña">
+                <button onclick="loginResident()" class="w-full bg-green-600 text-white py-4 rounded-2xl font-bold">Entrar</button>
+                <button onclick="showPage('register')" class="mt-4 text-blue-600 text-sm block w-full text-center">Registrar nueva casa</button>
+            </div>
+        </div>
+
+        <!-- REGISTRO -->
+        <div id="page-register" class="page-transition hidden max-w-md mx-auto">
+            <div class="bg-white p-8 rounded-3xl shadow-xl border">
+                <h2 class="text-2xl font-bold mb-6 text-center tracking-tighter italic uppercase">Alta de Residente</h2>
+                <input type="text" id="reg-house" class="w-full border p-4 rounded-2xl mb-4" placeholder="No. de Casa">
+                <input type="text" id="reg-name" class="w-full border p-4 rounded-2xl mb-4" placeholder="Nombre completo">
+                <input type="password" id="reg-pass" class="w-full border p-4 rounded-2xl mb-6" placeholder="Crea una contraseña">
+                <button onclick="registerResident()" class="w-full bg-blue-600 text-white py-4 rounded-2xl font-bold">Crear Cuenta</button>
+            </div>
+        </div>
+
+        <!-- DASHBOARD RESIDENTE -->
+        <div id="page-resident-dashboard" class="page-transition hidden space-y-6">
+            <div id="mandatory-fee-box" class="bg-amber-50 border-2 border-amber-200 p-6 rounded-3xl hidden">
+                <div class="flex items-center gap-3 mb-2">
+                    <span class="text-2xl">📢</span>
+                    <h3 class="font-black text-amber-800 uppercase tracking-tight">Cuota Extra Vigente</h3>
+                </div>
+                <p id="fee-desc" class="text-amber-700 text-sm mb-3 font-medium">Descripción...</p>
+                <div class="flex justify-between items-end">
+                    <span class="text-xs text-amber-600 font-bold uppercase tracking-widest">Monto extra:</span>
+                    <span id="fee-amount" class="text-3xl font-black text-amber-900">$0.00</span>
+                </div>
+            </div>
+
+            <div class="bg-blue-600 text-white p-8 rounded-3xl shadow-lg">
+                <h2 class="text-3xl font-black italic">Casa <span id="res-house-display">--</span></h2>
+                <p class="opacity-80 font-medium" id="res-name-display">Cargando...</p>
+            </div>
+
+            <div class="grid md:grid-cols-2 gap-6">
+                <div class="bg-white p-6 rounded-3xl border shadow-sm">
+                    <h3 class="font-black text-xs text-slate-400 uppercase mb-4 tracking-widest">Notificar Pago</h3>
+                    <select id="pay-month" class="w-full bg-slate-50 border p-3 rounded-2xl font-bold mb-4">
+                        <option value="Enero">Enero</option>
+                        <option value="Febrero">Febrero</option>
+                        <option value="Marzo">Marzo</option>
+                        <option value="Abril">Abril</option>
+                        <option value="Mayo">Mayo</option>
+                        <option value="Junio">Junio</option>
+                        <option value="Julio">Julio</option>
+                        <option value="Agosto">Agosto</option>
+                        <option value="Septiembre">Septiembre</option>
+                        <option value="Octubre">Octubre</option>
+                        <option value="Noviembre">Noviembre</option>
+                        <option value="Diciembre">Diciembre</option>
+                        <option value="Año Completo" class="bg-blue-100 font-bold">📅 AÑO COMPLETO (12 MESES)</option>
+                        <option value="Cuota Extra">Pago de Cuota Extra</option>
+                    </select>
+                    <button id="btn-submit" onclick="notifyPayment()" class="w-full bg-blue-600 text-white py-4 rounded-2xl font-black shadow-lg hover:bg-blue-700 transition">ENVIAR A REVISIÓN</button>
+                </div>
+                <div class="bg-slate-900 text-white p-6 rounded-3xl shadow-lg flex flex-col justify-between">
+                    <div>
+                        <h3 class="font-bold text-xs text-slate-500 uppercase mb-2 tracking-widest">Cuenta de Depósito</h3>
+                        <p class="text-xl font-bold" id="disp-bank">---</p>
+                        <p class="text-yellow-400 font-mono text-lg" id="disp-clabe">---</p>
+                    </div>
+                    <div class="mt-4 pt-4 border-t border-slate-800">
+                        <p class="text-xs opacity-50 uppercase font-bold">Mensualidad Agua Actual:</p>
+                        <div class="flex justify-between items-end">
+                            <p class="text-3xl font-black text-green-400" id="disp-price">$0.00</p>
+                            <div class="text-right">
+                                <p class="text-[9px] text-slate-400 font-bold uppercase">Precio Anual:</p>
+                                <p class="text-sm font-bold text-white" id="disp-annual">$0.00</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="resident-history" class="space-y-8 pt-4 pb-20"></div>
+        </div>
+
+        <!-- DASHBOARD ADMIN -->
+        <div id="page-admin-dashboard" class="page-transition hidden space-y-8 pb-20">
+            <div class="flex flex-col md:flex-row justify-between items-center gap-4">
+                <h2 class="text-4xl font-black text-slate-800 italic">PANEL MAESTRO</h2>
+                <div class="flex gap-2">
+                    <button onclick="updateConfig()" class="bg-green-600 text-white px-6 py-3 rounded-2xl font-bold shadow-lg hover:bg-green-700 transition">Guardar Cambios</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="bg-white p-6 rounded-3xl border-b-4 border-blue-500 shadow-sm">
+                    <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">Ingresos Totales</p>
+                    <p id="stat-income" class="text-3xl font-black text-blue-600">$0.00</p>
+                </div>
+                <div class="bg-white p-6 rounded-3xl border-b-4 border-red-500 shadow-sm">
+                    <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">Egresos (Gastos)</p>
+                    <p id="stat-expenses" class="text-3xl font-black text-red-600">$0.00</p>
+                </div>
+                <div class="bg-slate-900 p-6 rounded-3xl border-b-4 border-green-500 shadow-sm">
+                    <p class="text-xs font-bold text-slate-500 uppercase tracking-widest">Saldo Disponible</p>
+                    <p id="stat-balance" class="text-3xl font-black text-green-400">$0.00</p>
+                </div>
+            </div>
+
+            <div class="grid md:grid-cols-2 gap-8">
+                <div class="space-y-6">
+                    <div class="bg-white p-6 rounded-3xl border shadow-sm">
+                        <h3 class="font-black text-lg mb-4 text-blue-600">⚙️ Configuración</h3>
+                        <div class="space-y-4">
+                            <div>
+                                <label class="text-[10px] font-bold text-slate-400 uppercase">Costo Mensual ($)</label>
+                                <input type="number" id="admin-price" class="w-full border p-3 rounded-xl font-bold text-lg">
+                            </div>
+                            <div>
+                                <label class="text-[10px] font-bold text-slate-400 uppercase">Banco</label>
+                                <input type="text" id="admin-bank" class="w-full border p-3 rounded-xl">
+                            </div>
+                            <div>
+                                <label class="text-[10px] font-bold text-slate-400 uppercase">Cuenta / CLABE</label>
+                                <input type="text" id="admin-clabe" class="w-full border p-3 rounded-xl font-mono">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-amber-50 p-6 rounded-3xl border-2 border-amber-200">
+                        <h3 class="font-black text-lg mb-4 text-amber-700">📢 Cuota Extra</h3>
+                        <div class="space-y-3">
+                            <textarea id="admin-fee-desc" class="w-full border p-3 rounded-xl text-sm" placeholder="Motivo..."></textarea>
+                            <input type="number" id="admin-fee-amount" class="w-full border p-3 rounded-xl font-bold" placeholder="Monto $">
+                            <label class="flex items-center gap-2 text-xs font-bold text-amber-800">
+                                <input type="checkbox" id="admin-fee-active"> Activar cuota
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-3xl border shadow-sm flex flex-col h-full">
+                    <h3 class="font-black text-lg mb-4 text-red-600">💸 Gastos</h3>
+                    <div class="flex gap-2 mb-4">
+                        <input type="text" id="expense-desc" class="flex-1 border p-2 rounded-xl text-sm" placeholder="Concepto">
+                        <input type="number" id="expense-amount" class="w-24 border p-2 rounded-xl text-sm" placeholder="$">
+                        <button onclick="addExpense()" class="bg-red-600 text-white px-4 rounded-xl font-bold">+</button>
+                    </div>
+                    <div id="expenses-list" class="space-y-2 overflow-y-auto max-h-96"></div>
+                </div>
+            </div>
+
+            <div class="space-y-4">
+                <h3 class="font-black text-xl text-slate-800 tracking-tight">⏳ Validaciones Pendientes</h3>
+                <div id="admin-pending-list" class="grid gap-4"></div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const SUPABASE_URL = 'https://sbkhgaqsyliignequsct.supabase.co';
+        const SUPABASE_KEY = 'sb_publishable_6Jqj6qsQdpWptVoi3A-LUw_PzOY_Akj';
+        const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        let currentResident = null;
+        let systemConfig = null;
+
+        function showPage(pageId) {
+            document.querySelectorAll('.page-transition').forEach(p => p.classList.add('hidden'));
+            const target = document.getElementById(`page-${pageId}`);
+            if(target) target.classList.remove('hidden');
+            document.getElementById('btn-logout').classList.toggle('hidden', ['home', 'login-admin', 'login-resident', 'register'].includes(pageId));
+        }
+
+        async function registerResident() {
+            const house = document.getElementById('reg-house').value.trim();
+            const name = document.getElementById('reg-name').value.trim();
+            const pass = document.getElementById('reg-pass').value.trim();
+            if(!house || !name || !pass) return alert("Llena todos los campos");
+            const { error } = await _supabase.from('residents').insert([{ house, name, pass }]);
+            if (error) return alert("Error: La casa ya existe.");
+            alert("Registrado correctamente.");
+            showPage('login-resident');
+        }
+
+        async function loginResident() {
+            const house = document.getElementById('login-house').value.trim();
+            const pass = document.getElementById('login-pass').value.trim();
+            const { data, error } = await _supabase.from('residents').select('*').eq('house', house).single();
+            if (data && data.pass === pass) {
+                currentResident = data;
+                await loadResidentData();
+                showPage('resident-dashboard');
+            } else { alert("Datos incorrectos."); }
+        }
+
+        async function loadResidentData() {
+            document.getElementById('res-house-display').innerText = currentResident.house;
+            document.getElementById('res-name-display').innerText = currentResident.name;
+
+            const { data: conf } = await _supabase.from('config').select('*').eq('id', 1).single();
+            systemConfig = conf;
+            if(conf) {
+                document.getElementById('disp-bank').innerText = conf.bank || "---";
+                document.getElementById('disp-clabe').innerText = conf.clabe || "---";
+                document.getElementById('disp-price').innerText = `$${conf.price || 0}.00`;
+                document.getElementById('disp-annual').innerText = `$${(conf.price || 0) * 12}.00`;
+                
+                const feeBox = document.getElementById('mandatory-fee-box');
+                // Uso de operador opcional para evitar errores si la columna no existe
+                if(conf.fee_active) {
+                    feeBox.classList.remove('hidden');
+                    document.getElementById('fee-desc').innerText = conf.fee_desc || "";
+                    document.getElementById('fee-amount').innerText = `$${conf.fee_amount || 0}.00`;
+                } else {
+                    feeBox.classList.add('hidden');
+                }
+            }
+
+            const { data: pays } = await _supabase.from('payments').select('*').eq('house', currentResident.house).order('created_at', { ascending: false });
+            const container = document.getElementById('resident-history');
+            container.innerHTML = '<h3 class="font-black text-xs text-slate-400 uppercase tracking-widest mb-4">Mi Historial de Pagos</h3>';
+            
+            if(pays && pays.length > 0) {
+                pays.forEach(p => {
+                    if (p.status === 'Aprobado') {
+                        const visualFolio = p.id.toString().slice(-4).toUpperCase();
+                        let montoTexto = `$${systemConfig.price || 0}.00`;
+                        if(p.month === 'Año Completo') montoTexto = `$${(systemConfig.price || 0) * 12}.00`;
+                        if(p.month === 'Cuota Extra') montoTexto = `$${systemConfig.fee_amount || 0}.00`;
+
+                        container.innerHTML += `
+                            <div class="space-y-4 page-transition bg-white p-4 rounded-[32px] border border-blue-50 shadow-sm">
+                                <div id="capture-${p.id}" class="receipt-card">
+                                    <div class="stamp">Aprobado</div>
+                                    <div class="flex justify-between items-start mb-6">
+                                        <div>
+                                            <p class="text-[10px] font-black text-blue-600 uppercase tracking-widest mb-1">Comprobante Oficial</p>
+                                            <h4 class="text-3xl font-black text-slate-800 leading-none">Agua SJR</h4>
+                                        </div>
+                                        <div class="text-right">
+                                            <p class="text-[8px] text-slate-400 font-bold uppercase tracking-tighter">Folio Digital</p>
+                                            <p class="text-xl font-mono font-black text-blue-700">#${visualFolio}</p>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="space-y-4 mb-6">
+                                        <div class="flex justify-between items-center border-b border-slate-100 pb-2">
+                                            <span class="text-[10px] text-slate-400 font-bold uppercase">Concepto</span>
+                                            <span class="font-black text-slate-700">${p.month}</span>
+                                        </div>
+                                        <div class="flex justify-between items-center border-b border-slate-100 pb-2">
+                                            <span class="text-[10px] text-slate-400 font-bold uppercase">No. Casa</span>
+                                            <span class="font-black text-slate-700">${p.house}</span>
+                                        </div>
+                                        <div class="flex justify-between items-center border-b border-slate-100 pb-2">
+                                            <span class="text-[10px] text-slate-400 font-bold uppercase">Titular</span>
+                                            <span class="font-bold text-slate-700 uppercase text-xs text-right truncate max-w-[150px]">${p.name}</span>
+                                        </div>
+                                        <div class="flex justify-between items-center pt-2">
+                                            <span class="text-[10px] text-slate-400 font-bold uppercase">Total Pagado</span>
+                                            <span class="text-2xl font-black text-blue-600">${montoTexto}</span>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="bg-green-50 p-3 rounded-2xl flex items-center gap-2 justify-center mb-4">
+                                        <span class="text-green-600 font-black text-[10px] uppercase">Estatus: Pago Verificado ✅</span>
+                                    </div>
+                                    
+                                    <p class="text-[7px] text-slate-400 text-center uppercase font-bold tracking-widest">Este documento es un comprobante digital emitido por el sistema de control de agua San Juan de Razos.</p>
+                                </div>
+                                <button onclick="downloadReceipt('${p.id}', '${p.month}')" class="w-full bg-blue-600 text-white py-4 rounded-2xl font-bold text-sm shadow-lg hover:bg-blue-700 transition flex items-center justify-center gap-2">
+                                    <span>⬇️</span> DESCARGAR COMPROBANTE PNG
+                                </button>
+                            </div>
+                        `;
+                    } else {
+                        const statusClass = p.status === 'Rechazado' ? 'bg-red-100 text-red-600' : 'bg-orange-100 text-orange-600';
+                        container.innerHTML += `
+                            <div class="bg-white p-6 rounded-3xl border flex justify-between items-center opacity-70">
+                                <div>
+                                    <p class="font-bold text-lg">${p.month}</p>
+                                    <p class="text-[9px] text-slate-400 uppercase font-black">Estado actual del pago</p>
+                                </div>
+                                <span class="px-4 py-1 rounded-full text-[10px] font-black uppercase ${statusClass}">${p.status}</span>
+                            </div>
+                        `;
+                    }
+                });
+            } else {
+                container.innerHTML += '<div class="text-center py-10 text-slate-300 italic">Sin actividad reciente.</div>';
+            }
+        }
+
+        async function notifyPayment() {
+            const month = document.getElementById('pay-month').value;
+            const btn = document.getElementById('btn-submit');
+            btn.disabled = true;
+            btn.innerText = "NOTIFICANDO...";
+
+            const { error } = await _supabase.from('payments').insert([{
+                house: currentResident.house,
+                name: currentResident.name,
+                month: month,
+                status: 'Pendiente'
+            }]);
+
+            if (error) alert("Error al conectar.");
+            else alert("Pago enviado. El administrador lo revisará pronto.");
+            
+            btn.disabled = false;
+            btn.innerText = "ENVIAR A REVISIÓN";
+            await loadResidentData();
+        }
+
+        async function downloadReceipt(id, month) {
+            const element = document.getElementById(`capture-${id}`);
+            if(!element) return alert("Error: No se encontró el elemento del recibo.");
+            
+            try {
+                setTimeout(async () => {
+                    const canvas = await html2canvas(element, { 
+                        scale: 3, 
+                        backgroundColor: "#f8fafc",
+                        logging: false,
+                        useCORS: true
+                    });
+                    const link = document.createElement('a');
+                    link.download = `Recibo_SJR_Casa_${currentResident.house}_${month}.png`;
+                    link.href = canvas.toDataURL("image/png");
+                    link.click();
+                }, 100);
+            } catch (err) {
+                console.error(err);
+                alert("Hubo un error al generar la imagen.");
+            }
+        }
+
+        async function loginAdmin() {
+            if(document.getElementById('admin-pass-input').value === '1234') {
+                showPage('admin-dashboard');
+                await loadAdminDashboard();
+            } else { alert("Clave incorrecta"); }
+        }
+
+        async function loadAdminDashboard() {
+            const { data: conf, error } = await _supabase.from('config').select('*').eq('id', 1).single();
+            
+            // Guardamos la configuración en la variable global, manejando si faltan columnas
+            systemConfig = conf || { price: 0, bank: "", clabe: "", fee_amount: 0, fee_desc: "", fee_active: false };
+
+            if(conf) {
+                document.getElementById('admin-bank').value = conf.bank || "";
+                document.getElementById('admin-clabe').value = conf.clabe || "";
+                document.getElementById('admin-price').value = conf.price || 0;
+                
+                // Estos campos pueden fallar si no existen las columnas
+                if (document.getElementById('admin-fee-desc')) document.getElementById('admin-fee-desc').value = conf.fee_desc || "";
+                if (document.getElementById('admin-fee-amount')) document.getElementById('admin-fee-amount').value = conf.fee_amount || 0;
+                if (document.getElementById('admin-fee-active')) document.getElementById('admin-fee-active').checked = conf.fee_active || false;
+            }
+
+            const { data: approvedPays } = await _supabase.from('payments').select('*').eq('status', 'Aprobado');
+            let totalIncome = 0;
+            if(approvedPays) {
+                approvedPays.forEach(p => {
+                    const currentPrice = systemConfig.price || 0;
+                    const currentFee = systemConfig.fee_amount || 0;
+                    if(p.month === 'Año Completo') totalIncome += (currentPrice * 12);
+                    else if(p.month === 'Cuota Extra') totalIncome += currentFee;
+                    else totalIncome += currentPrice;
+                });
+            }
+
+            const { data: expenses } = await _supabase.from('expenses').select('*').order('created_at', { ascending: false });
+            let totalExpenses = 0;
+            const expList = document.getElementById('expenses-list');
+            expList.innerHTML = "";
+            if(expenses) {
+                expenses.forEach(ex => {
+                    totalExpenses += ex.amount;
+                    expList.innerHTML += `
+                        <div class="flex justify-between items-center bg-slate-50 p-3 rounded-xl border mb-2">
+                            <div><p class="font-bold text-sm">${ex.description}</p></div>
+                            <div class="flex items-center gap-3">
+                                <span class="font-bold text-red-600">-$${ex.amount}</span>
+                                <button onclick="deleteExpense('${ex.id}')" class="text-red-400">×</button>
+                            </div>
+                        </div>
+                    `;
+                });
+            }
+
+            document.getElementById('stat-income').innerText = `$${totalIncome.toFixed(2)}`;
+            document.getElementById('stat-expenses').innerText = `$${totalExpenses.toFixed(2)}`;
+            document.getElementById('stat-balance').innerText = `$${(totalIncome - totalExpenses).toFixed(2)}`;
+
+            const { data: pends } = await _supabase.from('payments').select('*').eq('status', 'Pendiente').order('created_at', { ascending: true });
+            const list = document.getElementById('admin-pending-list');
+            list.innerHTML = (pends && pends.length) ? '' : '<p class="text-slate-400 text-center py-10 bg-white rounded-3xl border border-dashed">Sin pagos pendientes.</p>';
+            if(pends) {
+                pends.forEach(p => {
+                    list.innerHTML += `
+                        <div class="bg-white p-6 rounded-3xl shadow-md border-l-8 border-blue-500 flex justify-between items-center">
+                            <div>
+                                <h4 class="text-2xl font-black tracking-tighter">Casa ${p.house}</h4>
+                                <p class="text-blue-600 font-bold uppercase text-xs tracking-widest">${p.month}</p>
+                            </div>
+                            <div class="flex gap-2">
+                                <button onclick="approvePayment('${p.id}')" class="bg-blue-600 text-white px-5 py-3 rounded-xl font-bold text-xs">Aprobar</button>
+                                <button onclick="rejectPayment('${p.id}')" class="bg-red-50 text-red-600 px-5 py-3 rounded-xl font-bold text-xs">×</button>
+                            </div>
+                        </div>
+                    `;
+                });
+            }
+        }
+
+        async function approvePayment(id) {
+            await _supabase.from('payments').update({ status: 'Aprobado' }).eq('id', id);
+            await loadAdminDashboard();
+        }
+
+        async function rejectPayment(id) {
+            if(confirm("¿Seguro que quieres rechazar este pago?")) {
+                await _supabase.from('payments').update({ status: 'Rechazado' }).eq('id', id);
+                await loadAdminDashboard();
+            }
+        }
+
+        async function addExpense() {
+            const desc = document.getElementById('expense-desc').value.trim();
+            const amount = parseFloat(document.getElementById('expense-amount').value);
+            if(!desc || !amount) return alert("Llena todos los campos del gasto");
+            await _supabase.from('expenses').insert([{ description: desc, amount: amount }]);
+            await loadAdminDashboard();
+        }
+
+        async function deleteExpense(id) {
+            await _supabase.from('expenses').delete().eq('id', id);
+            await loadAdminDashboard();
+        }
+
+        async function updateConfig() {
+            const priceVal = parseFloat(document.getElementById('admin-price').value);
+            const bankVal = document.getElementById('admin-bank').value;
+            const clabeVal = document.getElementById('admin-clabe').value;
+            
+            // Intentamos primero guardar todo
+            const fullData = {
+                bank: bankVal,
+                clabe: clabeVal,
+                price: priceVal,
+                fee_desc: document.getElementById('admin-fee-desc').value,
+                fee_amount: parseFloat(document.getElementById('admin-fee-amount').value),
+                fee_active: document.getElementById('admin-fee-active').checked
+            };
+
+            const { error: fullError } = await _supabase.from('config').update(fullData).eq('id', 1);
+            
+            if(fullError) {
+                console.warn("Faltan columnas en Supabase, intentando guardado parcial...");
+                // Si falla por las columnas extra, intentamos guardar solo lo básico
+                const basicData = { bank: bankVal, clabe: clabeVal, price: priceVal };
+                const { error: basicError } = await _supabase.from('config').update(basicData).eq('id', 1);
+                
+                if(basicError) {
+                    alert("Error crítico al guardar: " + basicError.message);
+                } else {
+                    alert("¡Configuración guardada parcialmente! Nota: Los campos de 'Cuota Extra' no se guardaron porque no existen las columnas en tu base de datos de Supabase.");
+                }
+            } else {
+                alert("¡Configuración guardada correctamente!");
+            }
+            await loadAdminDashboard();
+        }
+
+        function logout() { currentResident = null; showPage('home'); }
+    </script>
+</body>
+</html>
